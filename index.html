@@ -388,7 +388,7 @@ const approved=()=>M.filter(m=>m.approved);
 const inMatch=m=>{const i=myIdx();return i>=0&&(m.a.includes(i)||m.b.includes(i))};
 const canEdit=(ri,m)=>T.status==='playing'&&ri<T.current_round&&(isAdmin()||(ri+1===T.current_round&&inMatch(m)));
 const allIn=r=>r.every(filled);
-const APP_VERSION='v66 · Dec 10, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
+const APP_VERSION='v67 · Dec 10, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
 const verTag=()=>`<div class="note" style="text-align:center;margin:14px 0 4px">App ${APP_VERSION}</div>`;
 console.info('Pickleball Scrambler',APP_VERSION);
 const isSeries=()=>!!T&&T.format==='series';
@@ -407,7 +407,6 @@ const tournamentOver=()=>T.current_round===T.rounds.length&&T.rounds.every(allIn
 /* Payouts: 1st gets half the pot and the last paid place gets exactly its entry fee back. The other places
    share what's left, stepping down evenly. Places paid: 3 for 4-7 players, 4 for 8-13, 5 for 14-16.
    Amounts are whole units of the fee's smallest step ($1 for whole-dollar fees) and always add up to the pot. */
-function payoutPlaces(n){return n<=7?3:n<=13?4:5}
 /* 4-player series: only first and second are paid. First gets 65% of the pot rounded down to a whole unit of the fee
    ($1 for whole-dollar fees), second gets the rest, so second never drops below 35% and first never goes above 65%. */
 function payoutsSeries(n,fee){
@@ -416,22 +415,17 @@ function payoutsSeries(n,fee){
   return [first*u,(P-first)*u];
 }
 function payoutsFor(n,fee){return isSeries()?payoutsSeries(n,fee):payouts(n,fee)}
+/* Scramble payouts: places paid = the power of 2 that fits (floor of log2 of the players, 2 to 5), and a fixed split:
+   4-7 players 60/40, 8-15 50/30/20, 16-31 50/25/15/10, 32+ 50/20/15/10/5. Amounts are whole units of the fee
+   (rounding goes to 1st); the last paid place never gets less than the entry fee back. */
+const PAY_SPLIT={2:[60,40],3:[50,30,20],4:[50,25,15,10],5:[50,20,15,10,5]};
 function payouts(n,fee){
   const u=[1,.5,.25,.1,.05,.01].find(x=>Math.abs(fee/x-Math.round(fee/x))<1e-6)||.01;
-  const f=Math.round(fee/u),P=n*f,first=Math.round(P/2);
-  let k=payoutPlaces(n);
-  while(k>2&&P-first-(k-1)*f<0)k--;
-  const m=k-1,E=P-first-m*f,ex=Array(m).fill(0);
-  if(m===1)ex[0]=E;
-  else{
-    const w=Array.from({length:m},(_,j)=>m-1-j),sum=w.reduce((x,y)=>x+y,0);
-    const ideal=w.map(x=>E*x/sum);
-    ideal.forEach((v,i)=>ex[i]=Math.floor(v+1e-9));
-    let left=E-ex.reduce((x,y)=>x+y,0);
-    const order=ideal.map((_,i)=>i).sort((x,y)=>(ideal[y]-ex[y])-(ideal[x]-ex[x])||x-y);
-    for(let j=0;left>0;j++,left--)ex[order[j%order.length]]++;
-  }
-  return [first,...ex.map(e=>f+e)].map(x=>Math.round(x*u*100)/100).sort((x,y)=>y-x);
+  const f=Math.round(fee/u),P=n*f,k=Math.max(2,Math.min(5,Math.floor(Math.log2(Math.max(n,4))+1e-9)));
+  const a=PAY_SPLIT[k].map(pc=>Math.floor(P*pc/100));
+  a[0]+=P-a.reduce((x,y)=>x+y,0);
+  if(a[k-1]<f){a[0]-=f-a[k-1];a[k-1]=f}
+  return a.map(x=>Math.round(x*u*100)/100);
 }
 /* Courts: the games in a round are played at the same time, one per court (court = position in the round).
    Reorder each round's games so nobody gets stuck on one court: pick the order that repeats courts least. */
