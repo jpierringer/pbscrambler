@@ -21,7 +21,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:560px;margin:0 auto;padding:16px}
 .courts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.court{border:1px solid var(--bd);border-radius:12px;padding:10px}.court.busy{background:var(--ac2);border-color:var(--ac)}
+.court{border:1px solid var(--bd);border-radius:12px;padding:10px}.court.mine{border-color:var(--ac);background:var(--ac2)}.court .ct{font-size:13px;color:var(--mu);font-weight:600;margin-bottom:4px}.court.busy{background:var(--ac2);border-color:var(--ac)}
 .court .cn{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin-bottom:4px}
 /* laptops and desktops: use the width. Headings and banners span the page, cards flow into balanced columns */
 @media (min-width:900px){
@@ -189,7 +189,7 @@ const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:
 const LOGO='<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(-30 14 20)"><rect x="4" y="3" width="19" height="23" rx="8" fill="#2f7d32"/><rect x="11.5" y="25" width="4" height="12" rx="2" fill="#8a5a2b"/></g><circle cx="29" cy="27" r="9" fill="#e5e83a" stroke="#9aa000" stroke-width="1"/><g fill="#9aa000"><circle cx="29" cy="22" r="1.3"/><circle cx="24.5" cy="25" r="1.3"/><circle cx="33.5" cy="25" r="1.3"/><circle cx="29" cy="27" r="1.3"/><circle cx="24.5" cy="30" r="1.3"/><circle cx="33.5" cy="30" r="1.3"/><circle cx="29" cy="32" r="1.3"/></g></svg>';
 const TITLE=`<h1 style="display:flex;align-items:center;gap:8px">${LOGO}Pickleball Scrambler</h1>`;
 
-let GN={},NOTE=null,endAsk=false,rcAsk=false,actMem={},openG=[],homeTab='home',finAsk=false,sb,prof=null,T=null,M=[],mine=[],view='home',cur=0,chan=null,poll=null,busy=false,pendingCode='',authMode='in',drafts={},needRound=false,confirmKey='',games=[],pick={},editG='',needOpen=false,newKind='scramble',newFormat='random',newType='money',board=[],dlg='',showAllPast=false,feed=[],newName='',newWhen='',newWhere='',newNotes='',renaming=false,evt=null,plyr=null,plyrBack=[];
+let ratingErr='',GN={},NOTE=null,endAsk=false,rcAsk=false,actMem={},openG=[],homeTab='home',finAsk=false,sb,prof=null,T=null,M=[],mine=[],view='home',cur=0,chan=null,poll=null,busy=false,pendingCode='',authMode='in',drafts={},needRound=false,confirmKey='',games=[],pick={},editG='',needOpen=false,newKind='scramble',newFormat='random',newType='money',board=[],dlg='',showAllPast=false,feed=[],newName='',newWhen='',newWhere='',newNotes='',renaming=false,evt=null,plyr=null,plyrBack=[];
 
 let emailStep='enter',emailAddr='',mailC=null,fgStep='email',fgEmail='',nearby=[],extraReady=false,newNights=4,leagues=[],LN=[],pendingTeam=0;
 const STATES='AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
@@ -257,7 +257,7 @@ const myMember=()=>M.find(m=>m.profile_id&&prof&&m.profile_id===prof.id);
 /* participant limits: the format sets the hard max, the director can lower it and set a minimum; extra joiners wait in line */
 const isFree=x=>!!x&&(x.kind==='open'||x.kind==='openplay');   /* Rec play and Open play: no lobby, games are made up as people go */
 const isOP=x=>!!x&&x.kind==='openplay';
-const hardMax=()=>!T?16:T.format==='series'?4:T.kind==='league'||T.kind==='openplay'?40:T.kind==='open'?30:16;
+const hardMax=()=>!T?16:T.format==='series'?4:T.format==='custom'?64:T.kind==='league'||T.kind==='openplay'?40:T.kind==='open'?30:16;
 const capN=()=>Math.min(hardMax(),T&&T.cap||hardMax());
 const minN=()=>!T||T.format==='series'?4:Math.max(4,T.min_players||4);
 const spotsUsed=()=>M.filter(m=>!m.waitlisted).length;
@@ -339,6 +339,17 @@ function limitsCard(){
 /* payouts at a glance: every paid place at the minimum and maximum number of players (and at today's count) */
 function payTable(){
   if(!T||!cash()||!(+T.fee>0))return '';
+  if(isCustom()){
+    const fee=+T.fee,c=ccfg(),bz=c.elim==='double'||c.bronze,ev=x=>x-x%2,lo=Math.max(4,minN()+minN()%2),hi=ev(capN()),now=ev(approved().length);
+    const cols=[{n:lo,lab:`Min · ${lo}`}];if(now>lo&&now<hi)cols.push({n:now,lab:`Now · ${now}`,now:1});if(hi>lo)cols.push({n:hi,lab:`Max · ${hi}`});
+    cols.forEach(x=>x.p=bracketPay(x.n,fee,x.n>=8?4:2,bz));
+    const cell=(v,x)=>`<td style="text-align:right;${x.now?'font-weight:700;color:var(--ac)':''}">${v}</td>`,dash='<span style="color:var(--mu)">–</span>';
+    const row=(lab,f)=>`<tr><td style="text-align:left">${lab}</td>${cols.map(x=>cell(f(x.p)?$$(f(x.p)):dash,x)).join('')}</tr>`;
+    let h=`<div class="grp" style="margin:14px 0 6px">Payouts per player</div><table class="ptbl"><tr><th style="text-align:left">Finish</th>${cols.map(x=>`<th style="text-align:right;${x.now?'color:var(--ac)':''}">${x.lab}</th>`).join('')}</tr>`;
+    h+=row('Champions',p=>p.c)+row('Runners-up',p=>p.r);if(cols.some(x=>x.p.s))h+=row(bz?'Third place':'Semifinal losers',p=>p.s);
+    h+=`<tr><td style="text-align:left;border-top:2px solid var(--bd)"><b>Pool</b></td>${cols.map(x=>cell(`<b>${$$(x.n*fee)}</b>`,x)).join('')}</tr></table>`;
+    return h+`<div class="note" style="margin-top:6px">Amounts are for each partner. With 6 or more teams ${bz?'3rd place gets':'both semifinal losers get'} the entry back; the champions take 65% of the rest and the runners-up the remainder.</div>`;
+  }
   if(isBracket()){
     const fee=+T.fee,ev=x=>x-x%2,lo=Math.max(4,minN()+minN()%2),hi=ev(Math.min(16,capN())),now=ev(approved().length);
     const cols=[{n:lo,lab:hi===lo?`${lo} players`:`Min · ${lo}`}];
@@ -377,7 +388,7 @@ const approved=()=>M.filter(m=>m.approved);
 const inMatch=m=>{const i=myIdx();return i>=0&&(m.a.includes(i)||m.b.includes(i))};
 const canEdit=(ri,m)=>T.status==='playing'&&ri<T.current_round&&(isAdmin()||(ri+1===T.current_round&&inMatch(m)));
 const allIn=r=>r.every(filled);
-const APP_VERSION='v61 · Nov 26, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
+const APP_VERSION='v63 · Dec 10, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
 const verTag=()=>`<div class="note" style="text-align:center;margin:14px 0 4px">App ${APP_VERSION}</div>`;
 console.info('Pickleball Scrambler',APP_VERSION);
 const isSeries=()=>!!T&&T.format==='series';
@@ -385,7 +396,7 @@ const isLeague=()=>!!T&&T.kind==='league';
 const isLeagueNight=()=>!!T&&T.kind==='scramble'&&T.format==='league';
 const shortN=n=>String(n??'').replace(/ \([^)]*\)$/,'');
 const unit=()=>isSeries()?'Game':'Round';
-const fmtName=x=>x.kind==='open'?'Rec play':x.kind==='openplay'?'Open play':x.format==='league'?(x.kind==='league'?'Partner league':'League night'):x.format==='series'?'4-player rotation':x.format==='bracket'?'Round robin + bracket':'Scramble';
+const fmtName=x=>x.kind==='open'?'Rec play':x.kind==='openplay'?'Open play':x.format==='league'?(x.kind==='league'?'Partner league':'League night'):x.format==='series'?'4-player rotation':x.format==='bracket'?'Round robin + bracket':x.format==='custom'?'Custom tournament':'Scramble';
 const cash=()=>!!T&&!isFree(T)&&T.money!==false;
 /* event type: 'money' (Moneyball + Rated), 'rated' (no money) or 'fun' (no money, no rating) */
 const typeOf=t=>!t?'rated':!isFree(t)&&t.money!==false?'money':t.rated===false?'fun':'rated';
@@ -569,6 +580,7 @@ function standingsLeague(pool){
   const nt=(T.players.length-swapList().length)/2,ks=pool!=null&&Array.isArray(T.pools)?new Set(T.pools[pool]):null;
   const rows=Array.from({length:nt},(_,k)=>({k,i:2*k,pf:0,pa:0,g:0,gw:0})).filter(r=>!ks||ks.has(r.k)),ms=[],at={};rows.forEach(r=>at[r.k]=r);
   T.rounds.forEach(R=>!brRound(R)&&R.forEach(m=>{
+    if(m.ph&&m.ph!=='rr')return;
     if(!filled(m))return;
     const ka=Math.floor(seatOf(m.a[0])/2),kb=Math.floor(seatOf(m.b[0])/2);if(!at[ka]||!at[kb])return;
     const a=ka,b=kb,sa=+m.sa,sb=+m.sb;
@@ -582,13 +594,14 @@ function standingsLeague(pool){
 }
 const teamTable=(rows,onlyMine)=>'<tr><th>#</th><th>Team</th><th>W–L</th><th>+/−</th></tr>'+rows.map(x=>`<tr class="${x.mine?'me':''}"><td>${x.tie?'T':''}${x.pl}</td><td>${esc(x.n)}</td><td>${x.gw}–${x.g-x.gw}</td><td>${x.d>0?'+':''}${x.d}</td></tr>`).join('');
 function resultRows(){
+  if(isCustom())return custResultRows();
   if(isBracket())return bracketResultRows();
   if(isLeagueNight())return standingsLeague().map(x=>({n:x.n,ps:x.ps,pl:x.pl,...(x.tie?{tie:true}:{}),gw:x.gw,g:x.g,w:x.gw,l:x.g-x.gw,pf:x.pf,d:x.pf-x.pa}));
   const p=cash()?payoutsFor(seatCount(),+T.fee||0):[],st=placed(standings(),p);
   return st.map(x=>({p:T.pids?.[x.i]??null,n:x.n,...(x.was?.length?{was:x.was}:{}),pf:x.pf,d:x.pf-x.pa,pay:x.pay,pl:x.pl,...(x.tie?{tie:true,odd:x.odd}:{}),gw:x.gw,g:x.g,...(isSeries()?{sw:x.sw}:{})}));
 }
 function standings(){
-  if(isLeagueNight()||isBracket())return standingsLeague();
+  if(isLeagueNight()||isBracket()||isCustom())return standingsLeague();
   if(isSeries())return standingsSeries();
   const s=T.players.map((n,i)=>({i,n,pf:0,pa:0,g:0,gw:0}));
   T.rounds.forEach(r=>r.forEach(m=>{
@@ -731,6 +744,7 @@ function render(){
   else if(view==='board')a.innerHTML=boardHTML();
   else if(view==='open'){a.innerHTML=openHTML();renderOpen()}
   else if(view==='op'){a.innerHTML=opHTML();renderOP()}
+  else if(view==='cust'){a.innerHTML=custHTML();renderCust()}
   else if(view==='done'){a.innerHTML=doneHTML()}
   if(view!=='home'&&dlg!=='player')dlg='';
   const m=$('modal');if(!(dlg&&m&&m.contains(document.activeElement)))renderModal();
@@ -936,18 +950,18 @@ function eventReport(){
   const r=Array.isArray(T.result)?T.result:[],fin=open?games.filter(g=>gDone(g)&&!g.voided).slice().reverse():[];
   const meta=[`${fmtName(T)}${lg&&T.night?' · Night '+T.night:''} · ${typeText(T)}${typeOf(T)==='fun'?' (not rated)':''}`,longDate(T.starts_at||T.created_at)];
   if(T.location)meta.push(T.location);
-  meta.push(`${isBracket()?r.length/2:r.length} ${lg||isBracket()?'teams':'players'}${c?` · ${$$(+T.fee*r.length)} pool · entry ${$$(+T.fee)}`:''}${open?` · ${fin.length} games`:''}`);
+  meta.push(`${isBracket()||isCustom()?r.length/2:r.length} ${lg||isBracket()||isCustom()?'teams':'players'}${c?` · ${$$(+T.fee*r.length)} pool · entry ${$$(+T.fee)}`:''}${open?` · ${fin.length} games`:''}`);
   if(T.status!=='done')meta.push('In progress: results so far');
   if(T.ended_early)meta.push('Ended early when time ran out. Games that were not played are not on record.');
   const place=(x,i)=>`${x.tie?'T':''}${x.pl||i+1}`,nm=x=>shortN(x.n)+(x.was&&x.was.length?` (for ${x.was.map(shortN).join(', ')})`:'');
   let head,rows;
-  if(isBracket()){head=['#','Team','RR W–L','+/−',...(c?['Paid each']:[])];const seen=new Set();rows=r.filter(x=>!seen.has(x.tm)&&seen.add(x.tm)).map((x,i)=>[place(x,i),x.tm,`${x.gw}–${x.g-x.gw}`,signed(x.d),...(c?[x.pay?$$(x.pay):'']:[])])}
+  if(isBracket()||isCustom()){head=['#','Team',isCustom()?'W–L':'RR W–L','+/−',...(c?['Paid each']:[])];const seen=new Set();rows=r.filter(x=>!seen.has(x.tm)&&seen.add(x.tm)).map((x,i)=>[place(x,i),x.tm,`${x.gw}–${x.g-x.gw}`,signed(x.d),...(c?[x.pay?$$(x.pay):'']:[])])}
   else if(lg){head=['#','Team','W–L','+/−'];rows=r.map((x,i)=>[place(x,i),nm(x),`${x.gw}–${x.g-x.gw}`,signed(x.d)])}
   else if(open){head=['#','Player','G','W','L','+/−'];rows=r.map((x,i)=>[i+1,nm(x),x.g,x.w,x.l,signed(x.d)])}
   else if(sr){head=['#','Player','Series','Games','+/−',...(c?['Paid']:[])];rows=r.map((x,i)=>[place(x,i),nm(x),x.sw??'',x.gw!=null?x.gw+'–'+(x.g-x.gw):'',signed(x.d),...(c?[x.pay?$$(x.pay):'']:[])])}
   else{head=['#','Player','Wins','Pts','+/−',...(c?['Paid']:[])];rows=r.map((x,i)=>[place(x,i),nm(x),x.gw!=null?x.gw:'',x.pf,signed(x.d),...(c?[x.pay?$$(x.pay):'']:[])])}
   const blocks=[{h:'Results',head,rows}];
-  const notes=[...(lg||open||isBracket()?[]:plainLines(tieNotes(r.map(x=>({...x,pl:x.pl||0})),c))),...(open?[]:plainLines(swapNotes()))];
+  const notes=[...(lg||open||isBracket()||isCustom()?[]:plainLines(tieNotes(r.map(x=>({...x,pl:x.pl||0})),c))),...(open?[]:plainLines(swapNotes()))];
   if(notes.length)blocks.push({h:'Notes',lines:notes});
   if(open){
     blocks.push({h:'Games',lines:fin.map(g=>`${g.a.map(x=>shortN(x.n)).join(' & ')}  ${g.sa} – ${g.sb}  ${g.b.map(x=>shortN(x.n)).join(' & ')}${g.rated?'':' (unrated)'}`)});
@@ -957,7 +971,7 @@ function eventReport(){
     T.rounds.forEach((R,ri)=>{
       lines.push(rLabel(ri)+':');
       R.forEach((m,j)=>lines.push(`  ${R.length>1?'Court '+(j+1)+': ':''}${m.a.map(nm2).join(' & ')}  ${m.sa===''?'–':m.sa} – ${m.sb===''?'–':m.sb}  ${m.b.map(nm2).join(' & ')}${m.fix?' (corrected)':''}`));
-      const bye=brRound(R)?[]:byesOf(ri);if(bye.length)lines.push('  Sat out: '+bye.map(nm2).join(', '));
+      const bye=brRound(R)||isCustom()?[]:byesOf(ri);if(bye.length)lines.push('  Sat out: '+bye.map(nm2).join(', '));
     });
     blocks.push({h:'Games',lines});
   }
@@ -1015,7 +1029,9 @@ function reportDlgHTML(){
   <div class="card rpt">${reportHTML(R)}</div>`;
 }
 function swapDlgHTML(){
-  const open=new Set();T.rounds.forEach(r=>r.forEach(m=>{if(!filled(m))[...m.a,...m.b].forEach(i=>open.add(i))}));
+  const open=new Set();
+  if(isCustom())T.players.forEach((_,i)=>{if(!swapList().some(w=>w.out===i))open.add(i)});   /* anyone still in a custom tournament, including teams waiting on the bracket */
+  else T.rounds.forEach(r=>r.forEach(m=>{if(!filled(m)&&m.a&&m.b)[...m.a,...m.b].forEach(i=>open.add(i))}));
   const leaving=[...open].filter(i=>!swapList().some(w=>w.out===i)).sort((a,b)=>a-b);
   const names=new Set(T.players.map(n=>String(n).toLowerCase()));
   const waiting=(M||[]).filter(m=>m.approved&&!names.has(String(m.name).toLowerCase())&&(!m.profile_id||!(T.pids||[]).includes(m.profile_id)));
@@ -1137,7 +1153,7 @@ function ppinDlgHTML(){
     <button class="sp" data-act="pinsave">Change PIN</button></div>`;
 }
 function plusDlgHTML(){
-  const opn=newKind==='openplay',rec=newKind==='open',op=opn||rec,lg=newKind==='league',se=!op&&!lg&&newFormat==='series',bk=!op&&!lg&&newFormat==='bracket';
+  const opn=newKind==='openplay',rec=newKind==='open',op=opn||rec,lg=newKind==='league',se=!op&&!lg&&newFormat==='series',bk=!op&&!lg&&newFormat==='bracket',cu=!op&&!lg&&newFormat==='custom';
   const joinCard=`<div class="card"><h2>Join with a code</h2>
       <div class="note" style="margin-top:0">Got a 5-letter code or a link from the organizer?</div>
       <div class="row"><input id="code" placeholder="CODE" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700">
@@ -1151,11 +1167,12 @@ function plusDlgHTML(){
         <label>Where</label><input id="twhere" maxlength="80" placeholder="e.g. Hudson Park, courts 3–5" value="${esc(newWhere)}">
         <label>Instructions</label><textarea id="tnotes" rows="3" maxlength="500" placeholder="Parking, what to bring, how payment works…">${esc(newNotes)}</textarea></details>
       <label>Format</label><div class="tabs" style="margin-bottom:0;flex-wrap:wrap">
-        <button class="${!op&&!se&&!lg&&!bk?'on':''}" data-act="fmt" data-k="scramble"><span aria-hidden="true">🎲</span> Random scramble</button>
+        <button class="${!op&&!se&&!lg&&!bk&&!cu?'on':''}" data-act="fmt" data-k="scramble"><span aria-hidden="true">🎲</span> Random scramble</button>
         <button class="${se?'on':''}" data-act="fmt" data-k="series"><span aria-hidden="true">👥</span> 4-player rotation</button>
         <button class="${rec?'on':''}" data-act="fmt" data-k="open"><span aria-hidden="true">🏓</span> Rec play</button>
         <button class="${opn?'on':''}" data-act="fmt" data-k="openplay"><span aria-hidden="true">🔄</span> Open play</button>
         <button class="${bk?'on':''}" data-act="fmt" data-k="bracket"><span aria-hidden="true">🏅</span> Round robin + bracket</button>
+        <button class="${cu?'on':''}" data-act="fmt" data-k="custom"><span aria-hidden="true">🛠</span> Custom tournament</button>
         <button class="${lg?'on':''}" data-act="fmt" data-k="league"><span aria-hidden="true">🏆</span> Partner league</button></div>
       ${lg?`<label>Nights</label><select id="tnights">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}"${n===newNights?' selected':''}>${n} night${n==1?'':'s'}</option>`).join('')}</select>`:''}
       <label>Type</label><div class="tabs" style="margin-bottom:0;flex-wrap:wrap">
@@ -1163,8 +1180,8 @@ function plusDlgHTML(){
         <button class="${newType==='rated'?'on':''}" data-act="typ" data-v="rated"><span aria-hidden="true">📊</span> Rated</button>
         <button class="${newType==='fun'?'on':''}" data-act="typ" data-v="fun"><span aria-hidden="true">🎉</span> Just for fun</button></div>
       <div class="note" style="margin-top:6px">${newType==='money'?'Entry fee and payouts. Games to 11, win by 1. Counts toward ratings.':newType==='rated'?'No money. Counts toward ratings.':'No money and no rating. Nothing here changes anyone\'s rating.'}</div>
-      <button class="sp" data-act="create">${opn?'Start open play':rec?'Start rec play':lg?'Start a league':se?'Start a 4-player rotation':bk?'Start a bracket event':'Start a new event'}</button>
-      <div class="note">${bk?`Partners sign up as teams. Teams play a round robin (in two pools from 6 teams), then the top teams play a single-elimination bracket seeded by pool play, with crossover semifinals, a final and a bronze match for 3rd. Games to 11. You'll be the director${newType==='money'?': you approve players once they pay, and 1st and 2nd are paid, and 3rd gets the entry back with 6+ teams':''}.`:lg?`Partners stay together for every night. Players join with the code and pair up (a player invites their partner, or you pair people). Each night is its own event: every team plays every other team once, games to 11. You'll be the director, and everyone enters their own scores. No money.`:se?`Exactly 4 players. Partners are drawn so everyone plays with everyone once: three best-of-3 series, 6 to 9 games on one court. You'll be the director${(newType==='money')?': you approve players once they pay':''}, and everyone enters their own scores.`:op
+      <button class="sp" data-act="create">${opn?'Start open play':rec?'Start rec play':lg?'Start a league':se?'Start a 4-player rotation':cu?'Make a custom tournament':bk?'Start a bracket event':'Start a new event'}</button>
+      <div class="note">${cu?`You set it up in the lobby: round robin pools (or none), single or double elimination, points to win and win-by, and the courts reserved for it. Partners sign up as teams, up to 32 teams. Games go to the next free court. For more than one division, make a custom tournament for each.`:bk?`Partners sign up as teams. Teams play a round robin (in two pools from 6 teams), then the top teams play a single-elimination bracket seeded by pool play, with crossover semifinals, a final and a bronze match for 3rd. Games to 11. You'll be the director${newType==='money'?': you approve players once they pay, and 1st and 2nd are paid, and 3rd gets the entry back with 6+ teams':''}.`:lg?`Partners stay together for every night. Players join with the code and pair up (a player invites their partner, or you pair people). Each night is its own event: every team plays every other team once, games to 11. You'll be the director, and everyone enters their own scores. No money.`:se?`Exactly 4 players. Partners are drawn so everyone plays with everyone once: three best-of-3 series, 6 to 9 games on one court. You'll be the director${(newType==='money')?': you approve players once they pay':''}, and everyone enters their own scores.`:op
         ?(opn?'A drop-in session. Players come and go with the code, and whoever is playing sets up the next game on a free court. Scores are entered on the court, then everyone goes back to the lobby. You review and approve the games and close the event when play is over. No money.':'You pick who plays with and against whom. Players can join any time, start games when a court is free, and enter their own scores. No money in rec play.')
         :`Teams are drawn for you each round, no repeat partners. You'll be the director: you ${(newType==='money')?'approve players once they pay, ':''}start each round, and everyone enters their own scores.`}</div></div>
     ${first?'':joinCard}`;
@@ -1303,8 +1320,8 @@ const teamName=k=>[occupantOf(2*k),occupantOf(2*k+1)].map(i=>shortN(T.players[i]
 const brWinner=m=>filled(m)?(+m.sa>+m.sb?m.ta:m.tb):null;
 const bracketOver=()=>{const R=T.rounds[T.rounds.length-1];return brRound(R)&&R[0].lv===brLevels(brSize())&&R.every(filled)};
 const twoPools=()=>Array.isArray(T.pools)&&T.pools.length===2;
-const PN=['A','B'];
-const rLabel=ri=>{const R=T.rounds[ri];if(isSeries()&&R[0].s)return `Series ${R[0].s} · Game ${R[0].g}`;if(isBracket()&&brRound(R))return brNames(R[0].lv,brSize())+(R.some(m=>m.bz)?' + bronze':'');return 'Round '+(ri+1)};
+const PN='ABCDEFGH'.split('');
+const rLabel=ri=>{const R=T.rounds[ri];if(T.format==='custom')return custGroupName(R);if(isSeries()&&R[0].s)return `Series ${R[0].s} · Game ${R[0].g}`;if(isBracket()&&brRound(R))return brNames(R[0].lv,brSize())+(R.some(m=>m.bz)?' + bronze':'');return 'Round '+(ri+1)};
 const rShort=ri=>{const R=T.rounds[ri];if(isBracket()&&brRound(R)){const n=brNames(R[0].lv,brSize());return n==='Final'?'🏆 Final':n==='Semifinals'?'Semis':'Quarters'}return null};
 /* money (per player, split between partners): with 6+ teams 3rd place gets the entry fee back (both semifinal losers when
    there is no bronze match); the champions take 65% of the rest and the runners-up the remainder */
@@ -1396,10 +1413,10 @@ function renderTeams(){
       h+=mates.length?`<div class="note" style="margin-top:0">Your partner: <b>${esc(shortN(mates[0].name))}</b> <button class="sec sm" data-act="lgleave" data-id="${mine1.id}" style="width:auto;margin-left:6px">Leave team</button></div>`
         :`<div class="note" style="margin-top:0">Waiting for your partner.</div><div class="row sp" style="margin-bottom:8px"><button class="sm" data-act="lgshare"><span aria-hidden="true">📤</span> Invite my partner</button><button class="sec sm" data-act="lgleave" data-id="${mine1.id}">Cancel</button></div>`;}
   }else if(me&&!me.approved&&!me.waitlisted)h+=`<div class="note" style="margin-top:0">You can pick a partner once the director approves you.</div>`;
-  const trow=(t,i,q)=>{const st=teamStrength(t);return `<div class="mrow${i?'':' first'}"><div>${t.m.map(m=>esc(shortN(m.name))).join(' &amp; ')}${t.m.some(m=>m.profile_id&&prof&&m.profile_id===prof.id)?'<span class="badge">you</span>':''}${adm&&st!=null?` <span class="note" style="margin:0">${st.toFixed(2)}</span>`:''}</div><div class="acts">${adm&&q!=null&&plan.pools[q].length>3?`<button class="sec sm" data-act="poolmv" data-no="${t.no}">→ Pool ${PN[1-q]}</button>`:''}${adm?`<button class="del" data-act="lgleave" data-id="${t.m[0].id}">split</button>`:''}</div></div>`};
+  const trow=(t,i,q)=>{const st=teamStrength(t);return `<div class="mrow${i?'':' first'}"><div>${t.m.map(m=>esc(shortN(m.name))).join(' &amp; ')}${t.m.some(m=>m.profile_id&&prof&&m.profile_id===prof.id)?'<span class="badge">you</span>':''}${adm&&st!=null?` <span class="note" style="margin:0">${st.toFixed(2)}</span>`:''}</div><div class="acts">${adm&&q!=null&&plan.pools.length===2&&plan.pools[q].length>(isCustom()?2:3)?`<button class="sec sm" data-act="poolmv" data-no="${t.no}">→ Pool ${PN[1-q]}</button>`:''}${adm&&q!=null&&plan.pools.length>2&&plan.pools[q].length>2?`<select data-poolto="${t.no}" aria-label="Move to pool" style="width:auto"><option value="">Move…</option>${plan.pools.map((_,x)=>x===q?'':`<option value="${x}">Pool ${PN[x]}</option>`).join('')}</select>`:''}${adm?`<button class="del" data-act="lgleave" data-id="${t.m[0].id}">split</button>`:''}</div></div>`};
   if(plan){
     plan.pools.forEach((nos,q)=>{h+=`<div class="grp">Pool ${PN[q]} (${nos.length})</div>`+nos.map(no=>L.full.find(t=>t.no===no)).filter(Boolean).map((t,i)=>trow(t,i,q)).join('')});
-    h+=`<div class="note">${plan.manual?'You set these pools.':'Pools are balanced by rating.'} Each team plays the others in its pool, then the bracket crosses over: Pool A #1 plays Pool B #2 and Pool B #1 plays Pool A #2.${adm&&plan.manual?' <button class="sec sm" data-act="poolauto" style="width:auto">Balance by rating</button>':''}</div>`;
+    h+=`<div class="note">${plan.manual?'You set these pools.':'Pools are balanced by rating.'} Each team plays the others in its pool${isCustom()?`, then the top ${ccfg().adv} of each go into the bracket.`:', then the bracket crosses over: Pool A #1 plays Pool B #2 and Pool B #1 plays Pool A #2.'}${adm&&plan.manual?' <button class="sec sm" data-act="poolauto" style="width:auto">Balance by rating</button>':''}</div>`;
   }
   else h+=L.full.length?L.full.map((t,i)=>trow(t,i,null)).join(''):'<div class="note">No full teams yet.</div>';
   const waitMembers=L.wait.map(t=>t.m[0]);
@@ -1416,6 +1433,7 @@ function teamStrength(t){
   return r.length?r.reduce((a,b)=>a+b,0)/r.length:null;
 }
 function poolPlan(){
+  if(isCustom())return poolPlanCustom();
   const full=lgTeams().full;if(full.length<6)return null;
   const nos=full.map(t=>t.no),pp=T.pool_plan;
   if(Array.isArray(pp)&&pp.length===2&&pp.every(x=>Array.isArray(x)&&x.length>=3)&&pp.flat().length===nos.length&&nos.every(n=>pp.flat().includes(n)))return {pools:pp,manual:true};
@@ -1440,6 +1458,275 @@ function genPoolRounds(pools){
   const n=Math.max(...per.map(r=>r.length));
   return Array.from({length:n},(_,r)=>per.flatMap(R=>R[r]||[]));
 }
+/* ---------- custom tournament ----------
+   The director sets it up: optional pool play (teams per pool, how many go on), a single- or double-elimination bracket,
+   points to win and win-by for pool and bracket games, and the reserved courts. Fixed partners pair up in the lobby.
+   Every game lives in T.rounds with an id (g); the server fills in bracket games as results come in and puts waiting
+   games on free courts. Each division is its own custom tournament. */
+const isCustom=()=>!!T&&T.format==='custom';
+const courtLab=x=>/^\d+$/.test(String(x))?`Court ${x}`:String(x);
+const custTyping=()=>{const a=document.activeElement;return !!a&&(a.dataset?.cg!==undefined||a.id==='ccourts2'||a.dataset?.cmove!==undefined)};
+const CFG0={pools:true,pool_size:4,adv:2,elim:'single',bronze:true,rr_to:11,rr_by:2,br_to:11,br_by:2,courts:['1','2','3','4']};
+const ccfg=()=>({...CFG0,...(T&&T.cfg||{})});
+const nPoolsFor=(nt,c)=>!c.pools?0:Math.max(1,Math.min(8,Math.round(nt/Math.max(2,c.pool_size))||1));
+const allG=()=>(T.rounds||[]).flat();
+const gById=g=>allG().find(m=>m.g===g);
+function custLevels(){const w=allG().filter(m=>m.ph==='w');return w.length?Math.max(...w.map(m=>m.lv)):0}
+function custGameName(m){
+  if(!m)return '';
+  if(m.ph==='rr')return `Pool ${PN[m.pool]}`;
+  if(m.ph==='gf')return 'Grand final';
+  if(m.ph==='gf2')return 'Grand final, deciding game';
+  if(m.ph==='bz')return 'Bronze (3rd place)';
+  const k=custLevels();
+  if(m.ph==='w'){const left=k-m.lv;const dbl=ccfg().elim==='double';
+    return left===0?(dbl?'Winners final':'Final'):left===1?(dbl?'Winners semifinal':'Semifinal'):left===2?(dbl?'Winners quarterfinal':'Quarterfinal'):`${dbl?'Winners round':'Round'} ${m.lv}`}
+  const ll=allG().filter(x=>x.ph==='l'),mx=ll.length?Math.max(...ll.map(x=>x.lv)):0;
+  return m.lv===mx?'Losers final':`Losers round ${m.lv}`;
+}
+function custGroupName(R){
+  const m=R[0];if(!m)return '';
+  if(m.ph==='rr'){const ri=T.rounds.indexOf(R);return `Pool play · round ${ri+1}`}
+  if(R.some(x=>x.ph==='bz'))return 'Final + bronze';
+  const n=custGameName(m);return R.filter(x=>x.st!=='x').length>1&&/final$/i.test(n)?n+'s':n;
+}
+/* who is in a bracket slot that isn't settled yet */
+function custSlot(m,side){
+  const t=side==='a'?m.ta:m.tb;if(t!=null)return {t};
+  if(m.ph==='gf2')return {lab:'If needed'};
+  const f=side==='a'?m.fa:m.fb;if(!f)return {lab:'—'};
+  if(f.s!=null){const pools=ccfg().pools;return {lab:pools?`Seed ${f.s}`:`Seed ${f.s}`,sd:f.s}}
+  const src=gById(f.w??f.l);
+  if(src&&src.st==='b'&&f.l!=null)return {lab:'Bye'};
+  return {lab:`${f.w!=null?'Winner':'Loser'} of game ${f.w??f.l}`};
+}
+/* pool split for the lobby: balanced by rating (snake order) unless the director moved teams; as team numbers */
+function poolPlanCustom(){
+  const c=ccfg(),full=lgTeams().full;if(!c.pools||full.length<2)return null;
+  const np=nPoolsFor(full.length,c),nos=full.map(t=>t.no),pp=T.pool_plan;
+  if(Array.isArray(pp)&&pp.length===np&&pp.every(x=>Array.isArray(x)&&x.length>=2)&&pp.flat().length===nos.length&&nos.every(n=>pp.flat().includes(n)))return {pools:pp,manual:true};
+  const known=full.map(teamStrength).filter(v=>v!=null),avg=known.length?known.reduce((a,b)=>a+b,0)/known.length:3.5;
+  const ord=full.map(t=>({no:t.no,s:teamStrength(t)??avg})).sort((a,b)=>b.s-a.s||a.no-b.no),P=Array.from({length:np},()=>[]);
+  ord.forEach((x,i)=>{const row=Math.floor(i/np),col=row%2?np-1-i%np:i%np;P[col].push(x.no)});
+  return {pools:P,manual:false};
+}
+function custAdvancing(plan,nt,c){return plan?plan.pools.reduce((s,p)=>s+Math.min(c.adv,p.length),0):nt}
+function custReady(){
+  const L=lgTeams(),loose=L.free.filter(m=>m.profile_id!==T.admin_id).length+L.wait.length,nt=L.full.length,mx=capN(),c=ccfg();
+  const plan=poolPlanCustom(),adv=custAdvancing(plan,nt,c);
+  const why=loose?`${loose} player${loose==1?'':'s'} still need${loose==1?'s':''} a partner.`:nt<2?'Need at least 2 full teams.':nt*2<minN()?`Need at least ${Math.ceil(minN()/2)} teams (the minimum you set).`:nt*2>mx?`Too many teams: at most ${Math.floor(mx/2)}.`
+    :plan&&plan.pools.some(p=>p.length<2)?'Every pool needs at least 2 teams.':adv<2?'At least 2 teams must go on to the bracket.':!c.courts.length?'Reserve at least one court.':'';
+  return {nt,loose,plan,adv,ok:!why,why};
+}
+/* lays out every game: pool rounds, then the bracket (seeds placed so 1 and 2 can only meet in the final) */
+function genCustom(nt,pools,c){
+  let g=0;const groups=[],T2=k=>[2*k,2*k+1];
+  if(pools){
+    const per=pools.map((ids,q)=>{const x=shuf(ids.slice());if(x.length%2)x.push(null);const m=x.length,R=[];
+      for(let r=0;r<m-1;r++){const G=[];for(let i=0;i<m/2;i++){const a=x[i],b=x[m-1-i];if(a===null||b===null)continue;const [p,q2]=Math.random()<.5?[a,b]:[b,a];G.push({pool:q,ta:p,tb:q2})}R.push(G);x.splice(1,0,x.pop())}
+      return R});
+    const n=Math.max(...per.map(r=>r.length));
+    for(let r=0;r<n;r++)groups.push(per.flatMap(R=>R[r]||[]).map(m=>({g:++g,ph:'rr',pool:m.pool,ta:m.ta,tb:m.tb,a:T2(m.ta),b:T2(m.tb),sa:'',sb:'',st:'q'})));
+  }
+  const N=custAdvancing(pools?{pools}:null,nt,c);let P=2;while(P<N)P*=2;
+  let pos=[1];while(pos.length<P){const n=pos.length*2;pos=pos.flatMap(x=>[x,n+1-x])}
+  const mk=(ph,lv,fa,fb,x={})=>({g:++g,ph,lv,fa,fb,a:null,b:null,ta:null,tb:null,sa:'',sb:'',st:'q',...x});
+  const k=Math.round(Math.log2(P)),W=[];
+  W[1]=[];for(let i=0;i<P/2;i++)W[1].push(mk('w',1,{s:pos[2*i]},{s:pos[2*i+1]},{sd:[pos[2*i],pos[2*i+1]]}));
+  for(let r=2;r<=k;r++){W[r]=[];for(let j=0;j<W[r-1].length/2;j++)W[r].push(mk('w',r,{w:W[r-1][2*j].g},{w:W[r-1][2*j+1].g}))}
+  if(c.elim!=='double'){
+    for(let r=1;r<k;r++)groups.push(W[r]);
+    const fin=[W[k][0]];if(c.bronze&&k>=2)fin.push(mk('bz',k,{l:W[k-1][0].g},{l:W[k-1][1].g}));
+    groups.push(fin);
+  }else{
+    groups.push(W[1]);let prev=null,li=0;
+    if(k>=2){li=1;prev=[];for(let j=0;j<P/4;j++)prev.push(mk('l',1,{l:W[1][2*j].g},{l:W[1][2*j+1].g}));groups.push(prev)}
+    for(let r=2;r<=k;r++){
+      groups.push(W[r]);
+      const wl=r%2===0?W[r].slice().reverse():W[r];   /* losers drop in reversed every other round so rematches come later */
+      li++;const drop=prev.map((m,j)=>mk('l',li,{w:m.g},{l:wl[j].g}));groups.push(drop);prev=drop;
+      if(r<k){li++;const cons=[];for(let j=0;j<prev.length/2;j++)cons.push(mk('l',li,{w:prev[2*j].g},{w:prev[2*j+1].g}));groups.push(cons);prev=cons}
+    }
+    const gf=mk('gf',0,{w:W[k][0].g},k>=2?{w:prev[0].g}:{l:W[1][0].g});groups.push([gf]);
+    groups.push([mk('gf2',0,{g:gf.g},null)]);
+  }
+  let o=0;groups.forEach(R=>R.forEach(m=>m.o=++o));
+  return groups;
+}
+/* finishing order, as team positions with places: champion, runner-up, 3rd (bronze or losers final), then by how far
+   each team got in the bracket, then teams that didn't make it, by their pool */
+function custPlaces(){
+  const G=allG(),c=ccfg(),dbl=c.elim==='double',nt=nTeams(),win=m=>+m.sa>+m.sb?m.ta:m.tb,lose=m=>+m.sa>+m.sb?m.tb:m.ta;
+  const placed=[],seen=new Set(),push=(ks,tie)=>{const fresh=ks.filter(k=>k!=null&&!seen.has(k));fresh.forEach(k=>seen.add(k));if(fresh.length)placed.push({ks:fresh,tie:fresh.length>1})};
+  const done=m=>m&&m.st==='d';
+  const gf=G.find(m=>m.ph==='gf'),gf2=G.find(m=>m.ph==='gf2');
+  let fin=dbl?(done(gf2)?gf2:gf):G.find(m=>m.ph==='w'&&m.lv===custLevels());
+  if(done(fin)){push([win(fin)]);push([lose(fin)])}
+  const bz=G.find(m=>m.ph==='bz');if(done(bz)){push([win(bz)]);push([lose(bz)])}
+  /* everyone else in the bracket: eliminated later = better; the same round = tied */
+  const out={};
+  G.forEach(m=>{if(!done(m)||m.ph==='rr')return;const l=lose(m);
+    if(!dbl||m.ph==='l'||m.ph==='gf'||m.ph==='gf2')out[l]=Math.max(out[l]??-1,m.o)});
+  const grp={};T.rounds.forEach((R,ri)=>R.forEach(m=>grp[m.o]=ri));
+  const byG={};Object.entries(out).forEach(([k,o])=>{const gi=grp[o];(byG[gi]=byG[gi]||[]).push(+k)});
+  Object.keys(byG).map(Number).sort((a,b)=>b-a).forEach(gi=>push(byG[gi]));
+  /* teams still in it (ended early) and teams that didn't make the bracket: by their pool standing */
+  const rest=[];
+  if(Array.isArray(T.pools))T.pools.forEach((_,q)=>standingsLeague(q).forEach((r,i)=>rest.push({k:r.k,pp:i,gw:r.gw,g:r.g,d:r.pf-r.pa})));
+  else for(let k=0;k<nt;k++)rest.push({k,pp:(T.seeds||[]).indexOf(k),gw:0,g:1,d:0});
+  rest.sort((a,b)=>a.pp-b.pp||b.gw/Math.max(1,b.g)-a.gw/Math.max(1,a.g)||b.d-a.d).forEach(r=>push([r.k]));
+  let pl=1;const rows=[];placed.forEach(x=>{x.ks.forEach(k=>rows.push({k,pl,tie:x.tie}));pl+=x.ks.length});
+  return rows;
+}
+function custTotals(){const t={};for(let k=0;k<nTeams();k++)t[k]={gw:0,g:0,pf:0,pa:0};
+  allG().forEach(m=>{if(m.st!=='d')return;const sa=+m.sa,sb=+m.sb;[[m.ta,sa,sb],[m.tb,sb,sa]].forEach(([k,f,a])=>{const x=t[k];x.g++;x.pf+=f;x.pa+=a;if(f>a)x.gw++})});return t}
+function custResultRows(){
+  const rows=custPlaces(),tot=custTotals(),c=ccfg(),bz=c.elim==='double'||c.bronze;
+  if(cash()){
+    const bp=bracketPay(seatCount(),+T.fee||0,Math.min(rows.length,4),bz),at=i=>i===0?bp.c:i===1?bp.r:(bp.bz?i===2:i<4)?bp.s:0,u=feeUnit();
+    for(let i=0;i<rows.length;){let j=i+1;while(j<rows.length&&rows[j].pl===rows[i].pl)j++;
+      const sum=Math.round(rows.slice(i,j).reduce((q,_,x)=>q+at(i+x),0)/u),m=j-i,base=Math.floor(sum/m);
+      for(let q=i;q<j;q++)rows[q].pay=Math.round((base+(q-i<sum-base*m?1:0))*u*100)/100;i=j}
+  }
+  const out=[];
+  rows.forEach(r=>{const x=tot[r.k];[occupantOf(2*r.k),occupantOf(2*r.k+1)].forEach(i=>out.push({p:T.pids?.[i]??null,n:T.players[i],tm:teamName(r.k),pl:r.pl,...(r.tie?{tie:true}:{}),pay:r.pay||0,gw:x.gw,g:x.g,pf:x.pf,d:x.pf-x.pa}))});
+  return out;
+}
+const custOver=()=>isCustom()&&T.status==='playing'&&!allG().some(m=>m.st==='q'||m.st==='p');
+const myTeamK=()=>{if(!prof||!T.pids)return null;for(let i=0;i<T.players.length;i++)if(T.pids[i]===prof.id){return Math.floor(seatOf(i)/2)}return null};
+const scoreRule=m=>{const c=ccfg(),rr=m.ph==='rr';return {to:+(rr?c.rr_to:c.br_to),by:+(rr?c.rr_by:c.br_by)}};
+function scoreProblem(m,a,b){const {to,by}=scoreRule(m),w=Math.max(a,b),l=Math.min(a,b);
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0)return 'Enter both scores';
+  if(w===l)return 'A game needs a winner';
+  if(by===1&&!(w===to&&l<to))return `Games go to ${to}, win by 1: the winner has exactly ${to}`;
+  if(by===2&&!((w===to&&l<=to-2)||(w>to&&w-l===2)))return `Games go to ${to}, win by 2: ${to}–${to-2} or better, or win by exactly 2 past ${to-1}`;
+  return ''}
+/* ---------- custom tournament: lobby setup ---------- */
+function custSetupCard(){
+  const c=ccfg(),adm=isAdmin(),R=custReady(),np=R.plan?R.plan.pools.length:0;
+  const sizes=R.plan?R.plan.pools.map(p=>p.length):[];
+  const sum=`${c.pools?`Pool play: ${np} pool${np==1?'':'s'}${sizes.length?` (${sizes.join(' + ')} teams)`:''}, top ${c.adv} of each go on to `:'No pool play: seeded by rating into '}${c.elim==='double'?'a double-elimination':'a single-elimination'} bracket${c.elim==='single'&&c.bronze?' with a bronze match':''}${c.elim==='double'?' with a deciding game if the losers-bracket team wins the grand final':''}. ${c.pools?`Pool games to ${c.rr_to}, win by ${c.rr_by}; `:''}bracket games to ${c.br_to}, win by ${c.br_by}. Courts: ${c.courts.join(', ')}.`;
+  if(!adm)return `<div class="card"><h2>How it runs</h2><div class="note" style="margin:0">${esc(sum)}</div></div>`;
+  const opt=(v,list,lab=x=>x)=>list.map(x=>`<option value="${x}"${String(x)===String(v)?' selected':''}>${lab(x)}</option>`).join('');
+  return `<div class="card" id="csetup"><h2>Tournament setup</h2>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:0"><input type="checkbox" id="cpools" style="width:auto"${c.pools?' checked':''}> Round robin pool play to seed the bracket</label>
+    ${c.pools?`<div class="row" style="gap:10px"><div><label>Teams per pool</label><select id="cpsize">${opt(c.pool_size,[2,3,4,5,6,7,8])}</select></div><div><label>Go on from each pool</label><select id="cadv">${opt(c.adv,[1,2,3,4,5,6,7,8])}</select></div></div>`:'<div class="note">Without pools, teams are seeded by their players\' ratings.</div>'}
+    <label>Bracket</label><select id="celim">${opt(c.elim,['single','double'],x=>x==='single'?'Single elimination':'Double elimination')}</select>
+    ${c.elim==='single'?`<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="cbronze" style="width:auto"${c.bronze?' checked':''}> Bronze match: semifinal losers play for 3rd</label>`:'<div class="note">If the team from the losers bracket wins the grand final, one deciding game is played (the unbeaten team has to lose twice).</div>'}
+    ${c.pools?`<div class="row" style="gap:10px"><div><label>Pool games to</label><select id="crrto">${opt(c.rr_to,[7,9,11,15,21])}</select></div><div><label>Win by</label><select id="crrby">${opt(c.rr_by,[1,2])}</select></div></div>`:''}
+    <div class="row" style="gap:10px"><div><label>Bracket games to</label><select id="cbrto">${opt(c.br_to,[7,9,11,15,21])}</select></div><div><label>Win by</label><select id="cbrby">${opt(c.br_by,[1,2])}</select></div></div>
+    <label>Reserved courts</label><input id="ccourts" value="${esc(c.courts.join(', '))}" placeholder="1, 2, 3, 4" autocomplete="off">
+    <div class="note" style="margin-top:4px">Court names or numbers, separated by commas. Games go to the next free court.</div>
+    <button class="sec" data-act="csave" style="margin-top:12px">Save setup</button>
+    <div class="note" id="csum">${esc(sum)}</div>
+    <div class="note">Running more than one division? Make a tournament for each, with its own courts. <button class="sec sm" data-act="cdiv" style="width:auto">➕ New division with this setup</button></div></div>`;
+}
+function readCfg(){
+  const c=ccfg(),v=id=>$(id)?$(id).value:null,ch=id=>$(id)?$(id).checked:null;
+  const n={...c};
+  if(ch('cpools')!==null)n.pools=ch('cpools');
+  if(v('cpsize'))n.pool_size=+v('cpsize');if(v('cadv'))n.adv=+v('cadv');if(v('celim'))n.elim=v('celim');
+  if(ch('cbronze')!==null)n.bronze=ch('cbronze');
+  if(v('crrto'))n.rr_to=+v('crrto');if(v('crrby'))n.rr_by=+v('crrby');if(v('cbrto'))n.br_to=+v('cbrto');if(v('cbrby'))n.br_by=+v('cbrby');
+  if(v('ccourts')!==null)n.courts=v('ccourts').split(',').map(s=>s.trim()).filter(Boolean);
+  return n;
+}
+/* ---------- custom tournament: play ---------- */
+let needCust=false,cEdit=null;
+function custHTML(){
+  return `<div class="top"><h1>${ttl('Tournament')}</h1><button class="sec" data-act="home"><span aria-hidden="true">🏠</span> Home</button></div>${nameBar()}
+  <div class="sub" id="csub"></div>
+  <div class="banner" id="cme" style="display:none"></div>
+  <div class="card wide"><h2>Courts</h2><div id="ccourtsv" class="courts" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))"></div></div>
+  <div class="card"><h2>Up next</h2><div id="cnext"></div></div>
+  <div id="cpoolsv"></div>
+  <div class="card wide" id="cbkt"></div>
+  <div class="card"><h2>Results</h2><div id="cres"></div></div>
+  <div class="card" id="cctl"></div>`;
+}
+function teamLine(m,side){const s=custSlot(m,side);if(s.t==null)return `<i class="note" style="margin:0">${esc(s.lab)}</i>`;
+  const sd=m.sd?m.sd[side==='a'?0:1]:null;return `${sd?`<span class="note" style="margin:0">(${sd}) </span>`:''}${esc(teamName(s.t))}${s.t===myTeamK()?' <span class="badge">you</span>':''}`}
+function scoreBoxes(m){
+  return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input inputmode="numeric" maxlength="2" data-cg="${m.g}" data-cs="a" placeholder="0" value="${esc(m.sa||'')}" style="width:64px;text-align:center" aria-label="Score ${esc(m.ta!=null?teamName(m.ta):'')}">
+    <span>–</span><input inputmode="numeric" maxlength="2" data-cg="${m.g}" data-cs="b" placeholder="0" value="${esc(m.sb||'')}" style="width:64px;text-align:center" aria-label="Score ${esc(m.tb!=null?teamName(m.tb):'')}">
+    <button class="sm" data-act="cscore" data-g="${m.g}" style="flex:1;min-width:0">Save</button></div>`}
+function renderCust(){
+  if(!isCustom())return;needCust=false;
+  const c=ccfg(),G=allG(),adm=isAdmin(),mine=myTeamK(),rule=r=>`to ${r.to}, win by ${r.by}`;
+  if($('csub'))$('csub').textContent=`Custom tournament · Code ${T.code} · ${typeText(T)}${typeOf(T)==='fun'?' (not rated)':''} · ${nTeams()} teams`;
+  /* where am I */
+  const me=$('cme');
+  if(me){let t='';
+    if(mine!=null){const live=G.find(m=>m.st==='p'&&(m.ta===mine||m.tb===mine)),nx=G.filter(m=>m.st==='q'&&(m.ta===mine||m.tb===mine)).sort((a,b)=>a.o-b.o)[0],alive=G.some(m=>m.st==='q'&&(m.fa||m.fb||m.ph==='rr'));
+      t=live?`🎾 You're on ${esc(courtLab(live.ct))} now: ${custGameName(live)}, ${rule(scoreRule(live))}.`:nx?`⏳ Up next: ${custGameName(nx)} against ${esc(teamName(nx.ta===mine?nx.tb:nx.ta))}, as soon as a court is free.`:custOver()||T.status!=='playing'?'':`Waiting on other results. You'll get a court when your next game is ready.`}
+    me.style.display=t?'':'none';me.innerHTML=t}
+  /* courts */
+  const cv=$('ccourtsv');
+  if(cv)cv.innerHTML=c.courts.map(ct=>{const m=G.find(x=>x.st==='p'&&x.ct===ct);
+    if(!m)return `<div class="court"><div class="ct">${esc(courtLab(ct))}</div><div class="note" style="margin:0">Open</div></div>`;
+    const inIt=mine!=null&&(m.ta===mine||m.tb===mine),free=c.courts.filter(x=>!G.some(y=>y.st==='p'&&y.ct===x));
+    return `<div class="court${inIt?' mine':''}"><div class="ct">${esc(courtLab(ct))} · ${esc(custGameName(m))} · ${rule(scoreRule(m))}</div>
+      <div class="t">${teamLine(m,'a')}</div><div class="note" style="margin:2px 0">vs</div><div class="t">${teamLine(m,'b')}</div>
+      ${adm||inIt?scoreBoxes(m):''}
+      ${adm&&free.length?`<select data-cmove="${m.g}" style="margin-top:8px" aria-label="Move to another court"><option value="">Move to court…</option>${free.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:''}</div>`}).join('');
+  /* queue */
+  const busy=new Set();G.forEach(m=>{if(m.st==='p'){busy.add(m.ta);busy.add(m.tb)}});
+  const ready=G.filter(m=>m.st==='q'&&m.ta!=null&&m.tb!=null).sort((a,b)=>a.o-b.o);
+  const waiting=G.filter(m=>m.st==='q'&&(m.ta==null||m.tb==null)).length;
+  const nx=$('cnext');
+  if(nx)nx.innerHTML=(ready.length?ready.slice(0,8).map((m,i)=>`<div class="mrow${i?'':' first'}"><div><b>${esc(custGameName(m))}</b> · ${teamLine(m,'a')} vs ${teamLine(m,'b')}<div class="note" style="margin:2px 0 0">${busy.has(m.ta)||busy.has(m.tb)?'Waiting for a team still playing':'Waiting for a free court'}</div></div></div>`).join('')+(ready.length>8?`<div class="note">and ${ready.length-8} more</div>`:'')
+    :'<div class="note" style="margin:0">Nothing waiting for a court.</div>')+(waiting?`<div class="note">${waiting} bracket game${waiting==1?'':'s'} waiting on earlier results.</div>`:'');
+  /* pools */
+  const pv=$('cpoolsv');
+  if(pv)pv.innerHTML=Array.isArray(T.pools)?`<div class="card"><h2>Pool standings</h2>${T.pools.map((_,q)=>`<div class="grp">Pool ${PN[q]}</div><table>${teamTable(standingsLeague(q))}</table>`).join('')}<div class="note">Top ${c.adv} of each pool go on. Ranked by wins, then the game between teams level on wins, then point differential, then points scored.</div></div>`:'';
+  /* bracket */
+  const bk=$('cbkt');if(bk)bk.innerHTML=custBracketHTML();
+  /* results */
+  const rs=$('cres');
+  if(rs){const d=G.filter(m=>m.st==='d').sort((a,b)=>b.o-a.o);
+    rs.innerHTML=d.length?d.slice(0,adm?200:12).map((m,i)=>{const wa=+m.sa>+m.sb;
+      if(cEdit===m.g)return `<div class="mrow${i?'':' first'}" style="display:block"><b>${esc(custGameName(m))}</b> · game ${m.g}<div>${teamLine(m,'a')} vs ${teamLine(m,'b')}</div>${scoreBoxes(m)}<button class="sec sm" data-act="cedit" data-g="" style="margin-top:6px">Cancel</button></div>`;
+      return `<div class="mrow${i?'':' first'}"><div><span class="note" style="margin:0">${esc(custGameName(m))}${m.ct?` · Ct ${esc(m.ct)}`:''}</span><br>${wa?'<b>':''}${esc(teamName(m.ta))}${wa?'</b>':''} ${m.sa}–${m.sb} ${wa?'':'<b>'}${esc(teamName(m.tb))}${wa?'':'</b>'}</div><div class="acts">${adm?`<button class="sec sm" data-act="cedit" data-g="${m.g}">Edit</button>`:''}</div></div>`}).join('')
+      :'<div class="note" style="margin:0">No scores yet.</div>'}
+  /* director controls */
+  const ct=$('cctl');
+  if(ct){
+    if(!adm){ct.style.display='none'}
+    else ct.innerHTML=`<h2>Director</h2>
+      <label style="margin-top:0">Reserved courts</label><div class="row" style="gap:8px"><input id="ccourts2" value="${esc(c.courts.join(', '))}" autocomplete="off"><button class="sec" data-act="ccourts" style="flex:0 0 auto;width:auto">Save</button></div>
+      <div class="note">Add a court when one frees up, or take one away; games on it keep their place.</div>
+      ${custOver()?`<button class="sp" data-act="cfinish" style="margin-top:12px"><span aria-hidden="true">🏁</span> Finish the tournament</button><div class="note">Saves the results${cash()?' and payouts':''} and updates the ratings.</div>`
+        :`<div class="note">Finish unlocks when the ${c.elim==='double'?'grand final':'final'} is decided.</div>`}
+      <div class="row sp" style="margin-top:10px"><button class="sec sm" data-act="dopen" data-d="swap"><span aria-hidden="true">🔁</span> Swap a player</button><button class="sec sm" data-act="cdiv"><span aria-hidden="true">➕</span> New division</button></div>`;
+  }
+}
+function custBracketHTML(){
+  const R=T.rounds.filter(R=>R[0]&&R[0].ph!=='rr');if(!R.length)return '';
+  const c=ccfg(),mine=myTeamK();
+  const side=(m,s)=>{const sl=custSlot(m,s),f=m.st==='d',sc=s==='a'?m.sa:m.sb,w=f&&(s==='a'?+m.sa>+m.sb:+m.sb>+m.sa),sd=m.sd?m.sd[s==='a'?0:1]:'';
+    return `<div class="bk-t${w?' w':''}${sl.t!=null&&sl.t===mine?' me':''}"><span class="sd">${sd||''}</span><span class="nm">${sl.t!=null?esc(teamName(sl.t)):`<i>${esc(sl.lab)}</i>`}</span><b>${f?sc:''}</b></div>`};
+  let h=`<h2>Bracket <span class="note" style="font-weight:400">· ${c.elim==='double'?'double':'single'} elimination</span></h2>`;
+  if(c.pools&&allG().some(m=>m.ph==='rr'&&m.st!=='d'))h+=`<div class="note" style="margin:0 0 8px">Seeds are set when pool play ends.</div>`;
+  const sec=(title,list)=>list.length?(title?`<div class="grp">${title}</div>`:'')+list.map(G=>`<div class="note" style="margin:6px 0 4px;font-weight:600">${esc(custGroupName(G))}</div><div class="bk-l">${G.filter(m=>m.st!=='x').map(m=>`<div class="bk-m"${m.st==='b'?' style="opacity:.55"':''}>${side(m,'a')}${side(m,'b')}<div class="note" style="margin:0;padding:2px 10px 6px;font-size:12px">Game ${m.g}${m.st==='p'?` · on ${esc(courtLab(m.ct))}`:m.st==='b'?' · bye':''}</div></div>`).join('')}</div>`).join(''):'';
+  if(c.elim==='double'){
+    h+=sec('Winners bracket',R.filter(G=>G[0].ph==='w'))+sec('Losers bracket',R.filter(G=>G[0].ph==='l'))+sec('Grand final',R.filter(G=>G[0].ph==='gf'||(G[0].ph==='gf2'&&G[0].st!=='x')));
+  }else h+=sec('',R);
+  const pl=custOver()||T.status==='done'?custPlaces():null;
+  if(pl&&pl[0])h+=`<div class="banner" style="margin-top:10px">🏆 Champions: <b>${esc(teamName(pl[0].k))}</b></div>`;
+  return h;
+}
+function doneCustHTML(){
+  const r=T.result||[],c=cash(),tm=[];
+  r.forEach(x=>{let t=tm.find(y=>y.tm===x.tm);if(!t)tm.push(t={tm:x.tm,pl:x.pl,tie:x.tie,pay:x.pay,gw:x.gw,g:x.g,d:x.d,ps:[]});t.ps.push(x.p)});
+  return `<div class="top"><h1>${ttl('Final results')}</h1><button class="sec" data-act="home"><span aria-hidden="true">🏠</span> Home</button></div>${nameBar()}
+  <div class="sub">${new Date(T.created_at).toLocaleDateString()} · Custom tournament · ${tm.length} teams${c?` · ${$$(+T.fee*r.length)} pool · entry ${$$(+T.fee)}`:` · ${typeText(T).toLowerCase()}${typeOf(T)==='fun'?' (not rated)':''}`}</div>
+  ${noteCard()}<div class="card"><div class="top"><h2 style="margin:0">🏆 ${esc(tm[0]?.tm||'')}</h2><button class="sec sm" data-act="dopen" data-d="report"><span aria-hidden="true">📄</span> Report</button></div>
+  <table><tr><th>#</th><th style="text-align:left">Team</th><th>W–L</th><th>+/−</th>${c?'<th>Each</th>':''}</tr>${tm.map(t=>`<tr class="${prof&&t.ps.includes(prof.id)?'me':''}"><td>${t.tie?'T':''}${t.pl}</td><td style="text-align:left">${esc(t.tm)}</td><td>${t.gw}–${t.g-t.gw}</td><td>${signed(t.d)}</td>${c?`<td>${t.pay?$$(t.pay):''}</td>`:''}</tr>`).join('')}</table>
+  ${swapList().length?`<div class="note">${swapNotes()}</div>`:''}</div>
+  <div class="card wide">${custBracketHTML()}</div>
+  ${Array.isArray(T.pools)?`<div class="card"><h2>Pool standings</h2>${T.pools.map((_,q)=>`<div class="grp">Pool ${PN[q]}</div><table>${teamTable(standingsLeague(q))}</table>`).join('')}</div>`:''}
+  ${isAdmin()?'<div style="text-align:center"><button class="del" data-act="del"><span aria-hidden="true">🗑</span> Delete event</button></div>':''}`;
+}
 function lobbyHTML(){
   if(isLeagueNight())return nightLobbyHTML();
   const adm=isAdmin();
@@ -1458,8 +1745,9 @@ function lobbyHTML(){
   ${payCard()}
   <div class="card"><div id="mlist"></div>
     ${adm?`<div class="row sp"><input id="gname" placeholder="Add a player without a phone" maxlength="30"><button data-act="addguest" style="flex:0 0 80px">Add</button></div>${pinAdd()}`:''}</div>
-  ${isBracket()?'<div class="card" id="teams"></div>':''}
-  ${adm?`<button data-act="start" id="startbtn"><span aria-hidden="true">▶</span> ${isSeries()?'Start the rotation':isBracket()?'Start the round robin':'Start round 1'}</button><div style="text-align:center;margin-top:14px"><button class="del" data-act="del"><span aria-hidden="true">🗑</span> Delete event</button></div>`:''}`;
+  ${isCustom()?custSetupCard():''}
+  ${isBracket()||isCustom()?'<div class="card" id="teams"></div>':''}
+  ${adm?`<button data-act="start" id="startbtn"><span aria-hidden="true">▶</span> ${isSeries()?'Start the rotation':isCustom()?'Start the tournament':isBracket()?'Start the round robin':'Start round 1'}</button><div style="text-align:center;margin-top:14px"><button class="del" data-act="del"><span aria-hidden="true">🗑</span> Delete event</button></div>`:''}`;
 }
 /* the director sees how many women and men have shared their gender, to plan mixed play */
 function genderSummary(list){
@@ -1496,6 +1784,16 @@ function updateNote(){
   renderPay();
   if($('pcount'))$('pcount').textContent=n;
   const rb=$('rbox');
+  if(isCustom()){
+    const R=custReady();if(rb)rb.innerHTML='';
+    const el=$('startnote');if(el)el.textContent=!adm?'':R.ok?`${R.nt} teams ready.`:R.why;
+    const b=$('startbtn');if(b)b.disabled=!R.ok;
+    renderPay();if($('pcount'))$('pcount').textContent=n;
+    const cs=$('csum');if(cs&&adm&&!$('csetup').contains(document.activeElement)){const t=document.createElement('div');t.innerHTML=custSetupCard();const ns=t.querySelector('#csum');if(ns)cs.textContent=ns.textContent}
+    const bn=$('banner');
+    if(bn){const me=myMember();bn.textContent=me&&me.waitlisted?`The event is full. You're #${waitPos(me)} on the wait list and will move up automatically if a spot opens.`:me&&me.approved?(me.team==null?"You're in ✓ Pick a partner below.":"You're in with a partner ✓ Waiting for the director to start."):cash()?`Pay the ${$$(+T.fee)} entry fee to the director, then you'll be approved.`:'Waiting for the director to approve you.'}
+    return;
+  }
   if(isBracket()){
     const B=bracketReady(),k=B.k,two=!!B.plan,rr=two?Math.max(...B.plan.pools.map(x=>lgRounds(x.length))):lgRounds(Math.max(2,B.nt));
     if(rb&&!['bsize','bronze'].includes(document.activeElement?.id))rb.innerHTML=adm?`<label>Bracket</label><select id="bsize">${[2,4,8].filter(x=>x<=B.kMax||x===2).map(x=>`<option value="${x}"${x===k?' selected':''}>${two?(x===2?'Pool winners play the final':x===4?'Top 2 from each pool: crossover semifinals':'Top 4 from each pool: quarterfinals'):(x===2?'Top 2: just a final':x===4?'Top 4: semifinals + final':'Top 8: quarterfinals, semifinals + final')}</option>`).join('')}</select>${k>=4?`<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="bronze" style="width:auto"${T.bronze!==false?' checked':''}> Bronze match: semifinal losers play for 3rd</label>`:''}`:'';
@@ -1670,6 +1968,7 @@ function renderPlayBody(){
 }
 function doneHTML(){
   if(isFree(T))return doneOpenHTML();
+  if(isCustom())return doneCustHTML();
   if(isBracket())return doneBracketHTML();
   if(isLeagueNight()){
     const r=T.result||[];
@@ -1739,6 +2038,7 @@ function boardHTML(){
   const tbl=(rows,num,cl='')=>`<table class="${cl}"><tr><th>${num?'#':''}</th><th>Player</th><th>PBAR</th><th>Games</th><th>Last</th></tr>`+rows.map((x,i)=>`<tr class="tap ${isMe(x)?'me':''}" data-act="player" data-u="${esc(x.pid||x.username)}"><td>${num?i+1:''}</td><td>${esc(dn(x))}${x.reliable?'':'<span class="badge">settling</span>'}${x.tougher?'<div class="note" style="margin:2px 0 0">needs tougher opponents</div>':''}</td><td><b>${(+x.rating).toFixed(2)}</b></td><td>${x.games}</td><td>${dt(x.last_played)}</td></tr>`).join('')+'</table>';
   let h=`<div class="top"><h1>Leaderboard</h1><button class="sec" data-act="home"><span aria-hidden="true">🏠</span> Home</button></div>
   <div class="sub">Everyone's PBAR (Pickleball Athlete Rating), 2.0 to 8.0. New players start at 3.5.</div>`;
+  if(ratingErr)h+=`<div class="card"><div class="note" style="margin:0;color:#b3261e"><b>Ratings couldn't be updated.</b> The newest games aren't counted yet; the app tries again each time it opens. Error: ${esc(ratingErr)}</div></div>`;
   if(!board.length)h+=`<div class="card"><div class="note" style="margin:0">No ratings yet. Ratings are built from finished rated events where all four players in a game have accounts. Just-for-fun events don't count.</div></div>`;
   else{
     h+=`<div class="card"><h2>Ranked (${rk.length})</h2>${rk.length?tbl(rk,true):'<div class="note" style="margin:0">Nobody is ranked yet. You need 12 rated games across at least 3 events.</div>'}</div>`;
@@ -1959,6 +2259,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)homeTick()
    whoami is only re-fetched when something may have changed the profile (not on the first load, which just fetched it). */
 async function loadExtra(refreshProf){
   if(refreshProf){const w=await sb.rpc('whoami');if(w.data&&prof)Object.assign(prof,setProf(w.data))}   /* first: whether location is public decides if nearby players load */
+  /* rebuilds the ratings first if an event ended since the last rebuild that worked (or it failed) */
+  try{const e=await sb.rpc('ensure_ratings');ratingErr=e.data&&e.data.ok===false?e.data.error:''}catch(x){}
   const [b,f,n]=await Promise.all([sb.rpc('leaderboard'),sb.rpc('activity'),prof&&prof.pub?sb.rpc('nearby_players'):null]);
   board=Array.isArray(b.data)?b.data:[];feed=Array.isArray(f.data)?f.data:[];
   nearby=n&&Array.isArray(n.data)?n.data:[];
@@ -2001,7 +2303,7 @@ async function loadGames(){
   const {data}=await sb.from('games').select('*').eq('tournament_id',T.id).order('created_at');
   games=data||[];
 }
-function viewFor(s){if(T.kind==='league')return 'league';return s==='done'?'done':T.kind==='openplay'?'op':T.kind==='open'?'open':s==='lobby'?'lobby':'play'}
+function viewFor(s){if(T.kind==='league')return 'league';if(T.format==='custom'&&s==='playing')return 'cust';return s==='done'?'done':T.kind==='openplay'?'op':T.kind==='open'?'open':s==='lobby'?'lobby':'play'}
 function subscribe(){
   unsubscribe();
   let tm=null;const sched=()=>{clearTimeout(tm);tm=setTimeout(refresh,300)};
@@ -2019,7 +2321,7 @@ function unsubscribe(){
 async function openT(id){
   const {data,error}=await sb.from('tournaments').select('*').eq('id',id).maybeSingle();
   if(error||!data)return false;
-  dlg='';renaming=false;T=data;NOTE=null;await loadMembers();if(T.format==='bracket'&&T.status==='lobby'&&!board.length){try{const b=await sb.rpc('leaderboard');board=Array.isArray(b.data)?b.data:[]}catch(e){}}games=[];LN=[];if(isFree(T))await loadGames();if(T.kind==='league')await loadNights();if(T.status==='done'||T.kind==='league')await loadNote();drafts={};editG='';pick=defaultPick();
+  dlg='';renaming=false;T=data;NOTE=null;await loadMembers();if((T.format==='bracket'||T.format==='custom')&&T.status==='lobby'&&!board.length){try{const b=await sb.rpc('leaderboard');board=Array.isArray(b.data)?b.data:[]}catch(e){}}games=[];LN=[];if(isFree(T))await loadGames();if(T.kind==='league')await loadNights();if(T.status==='done'||T.kind==='league')await loadNote();drafts={};editG='';pick=defaultPick();
   ls.set('pb_last',id);
   view=viewFor(T.status);
   cur=view==='play'?T.current_round-1:0;
@@ -2045,7 +2347,7 @@ async function refresh(){
     T=data;await loadMembers();if(T.status==='done'||T.kind==='league')await loadNote();
     if((T.swaps||[]).length>oldSwaps&&view==='play'){const w=T.swaps[T.swaps.length-1];toast(`🔁 ${T.players[w.in]} now plays for ${T.players[w.out]}`)}
     (T.rounds||[]).forEach((r,ri)=>r.forEach((m,j)=>{if(m.fix&&oldFix.get(ri+'-'+j)!==m.fix.at&&m.fix.by!==prof?.username&&view==='play')toast(`✎ ${m.fix.by} corrected a score: ${[...m.a].map(i=>T.players[i]).join(' & ')} ${m.sa}–${m.sb} ${[...m.b].map(i=>T.players[i]).join(' & ')} (was ${m.fix.was})`)}));if(isFree(T))await loadGames();
-    if(T.current_round>oldCR){if(cur===oldCR-1){cur=T.current_round-1;drafts={}}toast(isBracket()&&brRound(T.rounds[T.current_round-1])?`🏅 ${rLabel(T.current_round-1)}: you're up when your court is free`.replace(/^🏅 (.*?): .*/,(x,n)=>`🏅 ${n} ${/s$/.test(n)?'have':'has'} started`):`${unit()} ${T.current_round} has started`)}
+    if(T.current_round>oldCR&&!isCustom()){if(cur===oldCR-1){cur=T.current_round-1;drafts={}}toast(isBracket()&&brRound(T.rounds[T.current_round-1])?`🏅 ${rLabel(T.current_round-1)}: you're up when your court is free`.replace(/^🏅 (.*?): .*/,(x,n)=>`🏅 ${n} ${/s$/.test(n)?'have':'has'} started`):`${unit()} ${T.current_round} has started`)}
     const v=viewFor(T.status);
     if(v!==view||wasAdmin!==isAdmin()){view=v;if(v==='play')cur=Math.min(cur,T.current_round-1);render();return}
     if(view==='league'){
@@ -2057,6 +2359,7 @@ async function refresh(){
     else if(view==='lobby'){renderMembers();updateNote()}
     else if(view==='open'){if(typing())needOpen=true;else renderOpen()}
     else if(view==='op'){if(typing())needOp=true;else renderOP()}
+    else if(view==='cust'){if(custTyping())needCust=true;else renderCust()}
     else if(view==='play'){
       if(cur>=T.rounds.length)cur=T.rounds.length-1;
       renderTabs();renderCtl();renderStand();
@@ -2201,7 +2504,7 @@ const actions={
     try{await rpc('sign_out')}catch(e){return}
     unsubscribe();prof=null;T=null;M=[];mine=[];ls.del('pb_last');ls.del(HOME_KEY);authMode='in';view='auth';render();
   },
-  fmt(el){const k=el.dataset.k;newKind=k==='open'?'open':k==='openplay'?'openplay':k==='league'?'league':'scramble';newFormat=k==='series'?'series':k==='bracket'?'bracket':'random';if((k==='open'||k==='openplay'||k==='league')&&newType==='money')newType='rated';renderModal()},
+  fmt(el){const k=el.dataset.k;newKind=k==='open'?'open':k==='openplay'?'openplay':k==='league'?'league':'scramble';newFormat=k==='series'?'series':k==='bracket'?'bracket':k==='custom'?'custom':'random';if((k==='open'||k==='openplay'||k==='league')&&newType==='money')newType='rated';renderModal()},
   typ(el){newType=el.dataset.v;renderModal()},
   async player(el){
     const u=el.dataset.u;if(!u)return;
@@ -2302,6 +2605,38 @@ const actions={
     pa.innerHTML=reportHTML(currentReport());
     setTimeout(()=>window.print(),60);
   },
+  async csave(){
+    const n=readCfg();
+    if(!n.courts.length)return toast('Reserve at least one court');
+    await rpc('set_custom_cfg',{p_tid:T.id,p_cfg:n});T.cfg=n;
+    const el=$('csetup');if(el){const t=document.createElement('div');t.innerHTML=custSetupCard();el.replaceWith(t.firstElementChild)}
+    renderTeams();updateNote();renderPayTable();
+  },
+  async ccourts(){
+    const v=($('ccourts2')?.value||'').split(',').map(x=>x.trim()).filter(Boolean);
+    if(!v.length)return toast('Reserve at least one court');
+    await rpc('set_custom_cfg',{p_tid:T.id,p_cfg:{...ccfg(),courts:v}});toast('Courts saved');await refresh();
+  },
+  async cscore(el){
+    const g=+el.dataset.g,m=gById(g),a=document.querySelector(`[data-cg="${g}"][data-cs="a"]`),b=document.querySelector(`[data-cg="${g}"][data-cs="b"]`);
+    const sa=parseInt(a?.value,10),sb=parseInt(b?.value,10),err=m?scoreProblem(m,sa,sb):'No such game';
+    if(err)return toast(err);
+    await rpc('cust_score',{p_tid:T.id,p_g:g,p_sa:sa,p_sb:sb});
+    cEdit=null;toast('Score saved');await refresh();
+  },
+  cedit(el){cEdit=el.dataset.g?+el.dataset.g:null;renderCust()},
+  async cfinish(el){
+    twoTap(el,'Tap again to finish',async()=>{await rpc('finish_tournament',{p_tid:T.id,p_rounds:null,p_result:custResultRows()});await refresh()});
+  },
+  async cdiv(){
+    const nm=(T.name||'Tournament').replace(/\s*[–-]\s*Division \d+$/,'');
+    const others=feed.filter(x=>x.mine&&x.name&&x.name.startsWith(nm)).length;
+    const r=await rpc('create_tournament',{p_kind:'scramble',p_format:'custom',p_money:cash(),p_rated:typeOf(T)!=='fun',p_name:`${nm} – Division ${Math.max(2,others+1)}`,p_starts:T.starts_at||null,p_location:T.location||null,p_notes:null});
+    const id=r&&(r.id||r);
+    await rpc('set_custom_cfg',{p_tid:id,p_cfg:ccfg()}).catch(()=>{});
+    toast('New division made with the same setup. Give it its own courts before starting.');
+    const {data}=await sb.from('tournaments').select('*').eq('id',id).maybeSingle();if(data)await openT(id);
+  },
   async poolmv(el){const plan=poolPlan();if(!plan)return;const no=+el.dataset.no,q=plan.pools[0].includes(no)?0:1;
     const np=[plan.pools[0].slice(),plan.pools[1].slice()];np[q]=np[q].filter(x=>x!==no);np[1-q].push(no);
     await rpc('set_pool_plan',{p_tid:T.id,p_plan:np});T.pool_plan=np;renderTeams();updateNote()},
@@ -2389,6 +2724,16 @@ const actions={
   async rm(el){await rpc('remove_member',{p_member_id:el.dataset.id});await refresh()},
   async start(){
     await loadMembers();
+    if(isCustom()){
+      const R=custReady();if(!R.ok){updateNote();return toast(R.why)}
+      if(!T.cfg){await rpc('set_custom_cfg',{p_tid:T.id,p_cfg:ccfg()});T.cfg=ccfg()}
+      const full=lgTeams().full,nos=full.map(t=>t.no).sort((a,b)=>a-b),c=ccfg();
+      const pools=R.plan?R.plan.pools.map(x=>x.map(no=>nos.indexOf(no))):null;
+      const known=full.map(teamStrength).filter(v=>v!=null),avg=known.length?known.reduce((a,b)=>a+b,0)/known.length:3.5;
+      const seeds=pools?null:full.map(t=>({k:nos.indexOf(t.no),s:teamStrength(t)??avg})).sort((a,b)=>b.s-a.s||a.k-b.k).map(x=>x.k);
+      await rpc('start_custom',{p_tid:T.id,p_rounds:genCustom(nos.length,pools,c),p_pools:pools,p_seeds:seeds});
+      await refresh();return;
+    }
     if(isBracket()){
       const B=bracketReady();if(!B.ok){updateNote();return toast($('startnote')?.textContent||'Teams are not ready yet')}
       if(!B.plan){await rpc('start_bracket',{p_tid:T.id,p_rounds:genLeagueRounds(B.nt)});await refresh();return}
@@ -2509,6 +2854,7 @@ function flushDeferred(){
   if(needRound&&view==='play'&&!scoreFocused())renderRound();
   if(needOpen&&view==='open'&&!typing())renderOpen();
   if(needOp&&view==='op'&&!typing())renderOP();
+  if(needCust&&view==='cust'&&!custTyping())renderCust();
 }
 document.addEventListener('focusout',()=>{setTimeout(flushDeferred,80)});
 /* payout table follows the entry fee as it is typed; the fee is saved when the box is left */
@@ -2519,6 +2865,10 @@ document.addEventListener('change',async e=>{
   if(e.target.dataset&&e.target.dataset.pair){const v=e.target.value;if(!v)return;try{await rpc('assign_team',{p_tid:T.id,p_a:e.target.dataset.pair,p_b:v})}catch(err){}await refresh();return}
   if(e.target.dataset&&e.target.dataset.slot){pick[e.target.dataset.slot]=e.target.value;return}
   if(e.target.id==='rsel'){chosenR=+e.target.value;updateNote();return}
+  if(isCustom()&&isAdmin()&&e.target.closest&&e.target.closest('#csetup')&&e.target.id!=='ccourts'){await actions.csave();return}
+  if(e.target.dataset&&e.target.dataset.cmove!==undefined&&e.target.value){await rpc('cust_court',{p_tid:T.id,p_g:+e.target.dataset.cmove,p_ct:e.target.value});await refresh();return}
+  if(e.target.dataset&&e.target.dataset.poolto!==undefined&&e.target.value!==''){const plan=poolPlan();if(!plan)return;const no=+e.target.dataset.poolto,to=+e.target.value;
+    const np=plan.pools.map(x=>x.filter(y=>y!==no));np[to].push(no);await rpc('set_pool_plan',{p_tid:T.id,p_plan:np});T.pool_plan=np;renderTeams();updateNote();return}
   if((e.target.id==='bsize'||e.target.id==='bronze')&&isAdmin()){const v=+($('bsize')?.value||T.bracket_size||4),bz=$('bronze')?$('bronze').checked:T.bronze!==false;try{await rpc('set_bracket_opts',{p_tid:T.id,p_size:v,p_bronze:bz});T.bracket_size=v;T.bronze=bz}catch(err){}const rb=$('rbox');if(rb)rb.innerHTML='';updateNote();renderPayTable();return}
   if(e.target.id==='fee'&&isAdmin()){
     const v=Math.max(0,Math.min(1000,+e.target.value||0));
