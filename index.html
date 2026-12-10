@@ -388,7 +388,7 @@ const approved=()=>M.filter(m=>m.approved);
 const inMatch=m=>{const i=myIdx();return i>=0&&(m.a.includes(i)||m.b.includes(i))};
 const canEdit=(ri,m)=>T.status==='playing'&&ri<T.current_round&&(isAdmin()||(ri+1===T.current_round&&inMatch(m)));
 const allIn=r=>r.every(filled);
-const APP_VERSION='v65 · Dec 10, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
+const APP_VERSION='v66 · Dec 10, 2026';   /* bump on every release; shown in the profile dialog and on the sign-in screen */
 const verTag=()=>`<div class="note" style="text-align:center;margin:14px 0 4px">App ${APP_VERSION}</div>`;
 console.info('Pickleball Scrambler',APP_VERSION);
 const isSeries=()=>!!T&&T.format==='series';
@@ -1545,6 +1545,8 @@ function genCustom(nt,pools,c){
   if(c.elim!=='double'){
     for(let r=1;r<k;r++)groups.push(W[r]);
     const fin=[W[k][0]];if(c.bronze&&k>=2)fin.push(mk('bz',k,{l:W[k-1][0].g},{l:W[k-1][1].g}));
+    /* only 2 teams go on: the next two (3rd and 4th from pool play) play for bronze */
+    else if(c.bronze&&k===1&&nt>=4)fin.push(mk('bz',1,{s:3},{s:4},{sd:[3,4]}));
     groups.push(fin);
   }else{
     groups.push(W[1]);let prev=null,li=0;
@@ -1591,7 +1593,7 @@ function custTotals(){const t={};for(let k=0;k<nTeams();k++)t[k]={gw:0,g:0,pf:0,
 function custResultRows(){
   const rows=custPlaces(),tot=custTotals(),c=ccfg(),bz=c.elim==='double'||c.bronze;
   if(cash()){
-    const kk=allG().filter(m=>m.ph==='w'&&m.lv===1).length*2,bp=bracketPay(seatCount(),+T.fee||0,kk,bz,c.small_pay),at=i=>i===0?bp.c:i===1?bp.r:(bp.bz?i===2:i<4)?bp.s:0,u=feeUnit();
+    const kk=Math.max(allG().filter(m=>m.ph==='w'&&m.lv===1).length*2,allG().some(m=>m.ph==='bz')?4:0),bp=bracketPay(seatCount(),+T.fee||0,kk,bz,c.small_pay),at=i=>i===0?bp.c:i===1?bp.r:(bp.bz?i===2:i<4)?bp.s:0,u=feeUnit();
     for(let i=0;i<rows.length;){let j=i+1;while(j<rows.length&&rows[j].pl===rows[i].pl)j++;
       const sum=Math.round(rows.slice(i,j).reduce((q,_,x)=>q+at(i+x),0)/u),m=j-i,base=Math.floor(sum/m);
       for(let q=i;q<j;q++)rows[q].pay=Math.round((base+(q-i<sum-base*m?1:0))*u*100)/100;i=j}
@@ -1602,7 +1604,8 @@ function custResultRows(){
 }
 const custOver=()=>isCustom()&&T.status==='playing'&&!allG().some(m=>m.st==='q'||m.st==='p');
 const myTeamK=()=>{if(!prof||!T.pids)return null;for(let i=0;i<T.players.length;i++)if(T.pids[i]===prof.id){return Math.floor(seatOf(i)/2)}return null};
-const scoreRule=m=>{const c=ccfg(),rr=m.ph==='rr';return {to:+(rr?c.rr_to:c.br_to),by:+(rr?c.rr_by:c.br_by)}};
+const isFinalG=m=>m.ph==='gf'||m.ph==='gf2'||(m.ph==='w'&&ccfg().elim!=='double'&&m.lv===custLevels());
+const scoreRule=m=>{const c=ccfg(),rr=m.ph==='rr';if(c.fn_to&&isFinalG(m))return {to:+c.fn_to,by:+(c.fn_by||c.br_by)};return {to:+(rr?c.rr_to:c.br_to),by:+(rr?c.rr_by:c.br_by)}};
 function scoreProblem(m,a,b){const {to,by}=scoreRule(m),w=Math.max(a,b),l=Math.min(a,b);
   if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0)return 'Enter both scores';
   if(w===l)return 'A game needs a winner';
@@ -1613,16 +1616,17 @@ function scoreProblem(m,a,b){const {to,by}=scoreRule(m),w=Math.max(a,b),l=Math.m
 function custSetupCard(){
   const c=ccfg(),adm=isAdmin(),R=custReady(),np=R.plan?R.plan.pools.length:0;
   const sizes=R.plan?R.plan.pools.map(p=>p.length):[];
-  const sum=`${c.pools?`Pool play: ${np} pool${np==1?'':'s'}${sizes.length?` (${sizes.join(' + ')} teams)`:''}, top ${c.adv} of each go on to `:'No pool play: seeded by rating into '}${c.elim==='double'?'a double-elimination':'a single-elimination'} bracket${c.elim==='single'&&c.bronze?' with a bronze match':''}${c.elim==='double'?' with a deciding game if the losers-bracket team wins the grand final':''}. ${c.pools?`Pool games to ${c.rr_to}, win by ${c.rr_by}; `:''}bracket games to ${c.br_to}, win by ${c.br_by}. Courts: ${c.courts.join(', ')}.`;
+  const sum=`${c.pools?`Pool play: ${np} pool${np==1?'':'s'}${sizes.length?` (${sizes.join(' + ')} teams)`:''}, top ${c.adv}${np>1?' of each':''} go on to `:'No pool play: seeded by rating into '}${c.elim==='double'?'a double-elimination':'a single-elimination'} bracket${c.elim==='single'&&c.bronze?' with a bronze match for 3rd':''}${c.elim==='double'?' with a deciding game if the losers-bracket team wins the grand final':''}. ${c.pools?`Pool games to ${c.rr_to}, win by ${c.rr_by}; `:''}bracket games to ${c.br_to}, win by ${c.br_by}${c.fn_to?`; ${c.elim==='double'?'grand final':'final'} to ${c.fn_to}, win by ${c.fn_by||c.br_by}`:''}. Courts: ${c.courts.join(', ')}.`;
   if(!adm)return `<div class="card"><h2>How it runs</h2><div class="note" style="margin:0">${esc(sum)}</div></div>`;
   const opt=(v,list,lab=x=>x)=>list.map(x=>`<option value="${x}"${String(x)===String(v)?' selected':''}>${lab(x)}</option>`).join('');
   return `<div class="card" id="csetup"><h2>Tournament setup</h2>
     <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:0"><input type="checkbox" id="cpools" style="width:auto"${c.pools?' checked':''}> Round robin pool play to seed the bracket</label>
     ${c.pools?`<div class="row" style="gap:10px"><div><label>Teams per pool</label><select id="cpsize">${opt(c.pool_size,[2,3,4,5,6,7,8])}</select></div><div><label>Go on from each pool</label><select id="cadv">${opt(c.adv,[1,2,3,4,5,6,7,8])}</select></div></div>`:'<div class="note">Without pools, teams are seeded by their players\' ratings.</div>'}
     <label>Bracket</label><select id="celim">${opt(c.elim,['single','double'],x=>x==='single'?'Single elimination':'Double elimination')}</select>
-    ${c.elim==='single'?`<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="cbronze" style="width:auto"${c.bronze?' checked':''}> Bronze match: semifinal losers play for 3rd</label>`:'<div class="note">If the team from the losers bracket wins the grand final, one deciding game is played (the unbeaten team has to lose twice).</div>'}
+    ${c.elim==='single'?`<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="cbronze" style="width:auto"${c.bronze?' checked':''}> Bronze match for 3rd place</label><div class="note" style="margin-top:2px">The semifinal losers play for 3rd. If only 2 teams go on, the 3rd and 4th from pool play do.</div>`:'<div class="note">If the team from the losers bracket wins the grand final, one deciding game is played (the unbeaten team has to lose twice).</div>'}
     ${c.pools?`<div class="row" style="gap:10px"><div><label>Pool games to</label><select id="crrto">${opt(c.rr_to,[7,9,11,15,21])}</select></div><div><label>Win by</label><select id="crrby">${opt(c.rr_by,[1,2])}</select></div></div>`:''}
     <div class="row" style="gap:10px"><div><label>Bracket games to</label><select id="cbrto">${opt(c.br_to,[7,9,11,15,21])}</select></div><div><label>Win by</label><select id="cbrby">${opt(c.br_by,[1,2])}</select></div></div>
+    <div class="row" style="gap:10px"><div><label>${c.elim==='double'?'Grand final':'Final'} to</label><select id="cfnto">${opt(c.fn_to||'',['',9,11,15,21],x=>x===''?'Same as bracket':x)}</select></div>${c.fn_to?`<div><label>Win by</label><select id="cfnby">${opt(c.fn_by||c.br_by,[1,2])}</select></div>`:''}</div>
     ${cash()?`<label>Payout with 5 or fewer teams</label><select id="csmall">${opt(c.small_pay,['7030','wta'],x=>x==='wta'?'Winner takes all':'1st 70% / 2nd 30%')}</select><div class="note" style="margin-top:4px">With 6 or more teams it's 50% / 30% / 20% per team.</div>`:''}
     <label>Reserved courts</label><input id="ccourts" value="${esc(c.courts.join(', '))}" placeholder="1, 2, 3, 4" autocomplete="off">
     <div class="note" style="margin-top:4px">Court names or numbers, separated by commas. Games go to the next free court.</div>
@@ -1638,6 +1642,7 @@ function readCfg(){
   if(ch('cbronze')!==null)n.bronze=ch('cbronze');
   if(v('crrto'))n.rr_to=+v('crrto');if(v('crrby'))n.rr_by=+v('crrby');if(v('cbrto'))n.br_to=+v('cbrto');if(v('cbrby'))n.br_by=+v('cbrby');
   if(v('csmall'))n.small_pay=v('csmall');
+  if($('cfnto')){const f=v('cfnto');if(f){n.fn_to=+f;n.fn_by=+(v('cfnby')||n.fn_by||n.br_by)}else{delete n.fn_to;delete n.fn_by}}
   if(v('ccourts')!==null)n.courts=v('ccourts').split(',').map(s=>s.trim()).filter(Boolean);
   return n;
 }
